@@ -17,7 +17,7 @@ Stack notes (transformers 5 / trl 1.x):
 - `from_pretrained` takes `dtype=` (the old `torch_dtype=` is gone in v5) and
   defaults to `auto`; we set it explicitly.
 - `SFTConfig` takes `max_length=` (renamed from `max_seq_length`).
-- Qwen3.5 small models are MoE, so LoRA `target_modules` is set to `all-linear`
+- Qwen3.5-2B is a dense model (no experts), so LoRA `target_modules` is set to `all-linear`
   in the configs and peft discovers the linear layers itself.
 """
 
