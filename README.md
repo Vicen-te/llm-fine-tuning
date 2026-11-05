@@ -4,7 +4,8 @@ LoRA / QLoRA fine-tuning of [`Qwen/Qwen3.5-2B`](https://huggingface.co/Qwen/Qwen
 for Text-to-SQL, with NF4 4-bit quantization, an executable-accuracy benchmark,
 and vLLM + FastAPI serving.
 
-On a held-out 200-example split the fine-tune lifts **executable accuracy from
+On a held-out 200-example split (execution accuracy is computed over the 198 whose
+reference SQL executes) the fine-tune lifts **executable accuracy from
 67.7% to 87.4%** (42.4% to 68.7% on the stricter literal-seeded variant) and
 **exact match from 3% to 52%** over the base model, and the 4-bit copy keeps
 that quality at **half the disk footprint**.
@@ -20,7 +21,9 @@ that quality at **half the disk footprint**.
 ## Results
 
 Benchmark: 200 held-out examples, greedy decoding, scored against the base
-model. Gold-query coverage on the split is 99% (the reference SQL executes).
+model. Gold-query coverage on the split is 99%: 198 of the 200 reference SQL
+queries execute, so executable accuracy is over those 198, while exact match and
+BLEU are over all 200.
 
 | Model | Executable acc. | Exec. acc. (seeded) | Exact match | Exact match (loose) | BLEU | Latency (ms/ex) |
 |---|---:|---:|---:|---:|---:|---:|
