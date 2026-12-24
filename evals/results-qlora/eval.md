@@ -5,7 +5,7 @@
 
 | Model | exec_acc % | exec_acc_seeded % | exact_match % | exact_match_loose % | BLEU | stop rate % | latency ms/ex |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `base` | 67.68 | 42.42 | 3.0 | 40.0 | 59.44 | 99.5 | 962.1 |
+| `base` | 79.8 | 49.49 | 3.0 | 47.5 | 61.39 | 99.5 | 962.1 |
 | `ft` | 88.38 | 71.21 | 54.0 | 72.5 | 87.0 | 100.0 | 757.6 |
 
 Gold-coverage on this benchmark (gold queries that themselves execute): 99.0%.

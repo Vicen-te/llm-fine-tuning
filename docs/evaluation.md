@@ -22,7 +22,8 @@ pointing `--merged-model` at `outputs/qwen3.5-2b-sql-qlora-merged`.
 
 Both directories are committed, so the reported numbers can be re-derived from
 the repo: `make data` rebuilds the same seeded eval split and `id` is the row
-index into it, which is all `eval_sql.py` needs to re-score a prediction.
+index into it. `python scripts/rescore.py --results-dir evals/results` cleans and
+scores the saved generations again on a CPU and rewrites the report.
 
 ## Metrics
 
@@ -43,6 +44,8 @@ Each prediction is cleaned (`clean_sql_output`) and scored as follows:
   has to filter the same column with the same value to match. This is the
   stricter number to quote; it still cannot see joins or columns the gold never
   filters on.
+- **Case-insensitive** (`exec_acc_nocase`, in `eval.json`) — the seeded check with
+  schema, gold and prediction lower-cased.
 - **Exact match** (`exact_match`) — `sqlglot`-normalized string equality.
   Strict: it keeps quote style and literal case, and the corpus writes
   `"Nintendo"` where the base model writes `'Nintendo'`.

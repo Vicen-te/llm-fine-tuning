@@ -73,6 +73,23 @@ class TestExecutableMatch:
         r = executable_match(SIMPLE_SCHEMA, "SELECT name FROM employees", "this is not sql")
         assert r.gold_ok and not r.pred_ok and not r.match
 
+    def test_endless_query_is_interrupted(self):
+        endless = (
+            "WITH RECURSIVE r(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM r) SELECT COUNT(*) FROM r"
+        )
+        r = executable_match(SIMPLE_SCHEMA, "SELECT name FROM employees", endless)
+        assert r.gold_ok and not r.pred_ok and not r.match
+
+    def test_prediction_cannot_touch_the_disk(self, tmp_path):
+        target = tmp_path / "attached.db"
+        r = executable_match(
+            SIMPLE_SCHEMA,
+            "SELECT name FROM employees",
+            f"ATTACH DATABASE '{target.as_posix()}' AS x",
+        )
+        assert not r.pred_ok
+        assert not target.exists()
+
     def test_invalid_gold_marks_unscoreable(self):
         r = executable_match(
             SIMPLE_SCHEMA, "SELECT name FROM nonexistent_table", "SELECT name FROM employees"
@@ -261,6 +278,7 @@ class TestAggregate:
         out = aggregate(schemas, golds, preds)
         assert out["exec_acc"] == 100.0  # both empty on generic rows
         assert out["exec_acc_seeded"] == 50.0  # case mismatch returns nothing
+        assert out["exec_acc_nocase"] == 100.0  # the mismatch is only the case
         assert out["exact_match"] == 0.0  # quote style differs
         assert out["exact_match_loose"] == 100.0
         assert out["gold_nonempty"] == 0.0
@@ -294,6 +312,14 @@ class TestCleanSqlOutput:
     def test_strips_think_block(self):
         raw = "<think>thinking out loud</think>\nSELECT name FROM users WHERE id = 1"
         assert clean_sql_output(raw) == "SELECT name FROM users WHERE id = 1"
+
+    def test_unbalanced_think_close_keeps_the_final_query(self):
+        # Verbatim shape of 31 of the 200 base-model generations.
+        raw = "SELECT a FROM t WHERE b = 'x'\n</think>\n\nSELECT a FROM t WHERE b = 'x'"
+        assert clean_sql_output(raw) == "SELECT a FROM t WHERE b = 'x'"
+
+    def test_think_close_with_nothing_after_it(self):
+        assert clean_sql_output("SELECT a FROM t\n</think>") == "SELECT a FROM t"
 
     def test_strips_prose_prefix(self):
         raw = "Here is the SQL query you asked for:\nSELECT * FROM t"

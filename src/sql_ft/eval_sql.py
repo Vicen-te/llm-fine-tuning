@@ -15,6 +15,8 @@ Complementary signals, applied to every (gold, pred) pair:
    in the gold query's WHERE clause, so the gold returns rows and the prediction
    has to filter the same way to match. `gold_nonempty` / `gold_nonempty_seeded`
    give the share of gold queries that return something under each setup.
+   `exec_acc_nocase` is the seeded check with schema, gold and prediction
+   lower-cased, so it separates wrong queries from wrong literal case.
 
 2. **Normalized exact match** — both SQL strings are parsed and re-emitted by
    sqlglot (which canonicalises whitespace, keyword case, and alias
@@ -37,6 +39,7 @@ import contextlib
 import random
 import re
 import sqlite3
+import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -252,16 +255,32 @@ def _populate_sqlite(
     conn.commit()
 
 
+# What a query may do once the tables are filled: read them, and nothing else.
+# Without this a generated `ATTACH DATABASE '...'` creates a file on disk.
+_READ_ONLY_ACTIONS = {
+    sqlite3.SQLITE_SELECT,
+    sqlite3.SQLITE_READ,
+    sqlite3.SQLITE_FUNCTION,
+    sqlite3.SQLITE_RECURSIVE,
+}
+
+
+def _read_only(action: int, *_: Any) -> int:
+    return sqlite3.SQLITE_OK if action in _READ_ONLY_ACTIONS else sqlite3.SQLITE_DENY
+
+
 def _run(conn: sqlite3.Connection, sql: str, timeout_s: float = 2.0) -> tuple[bool, Any]:
     """Run `sql` and return (ok, rows_or_error). Result rows are sorted for
-    order-agnostic comparison."""
+    order-agnostic comparison. A query still running after `timeout_s` is
+    interrupted and counts as failed."""
     sql = sql.strip().rstrip(";").strip()
     if not sql:
         return False, "empty"
     try:
-        # SQLite doesn't support per-statement timeouts cleanly; we set a
-        # busy_timeout and rely on small synthetic tables to keep things fast.
-        conn.execute(f"PRAGMA busy_timeout = {int(timeout_s * 1000)}")
+        # Small tables don't bound the runtime: a recursive CTE without a LIMIT
+        # never ends. The progress handler interrupts it once the time is up.
+        deadline = time.monotonic() + timeout_s
+        conn.set_progress_handler(lambda: time.monotonic() > deadline, 10_000)
         rows = conn.execute(sql).fetchall()
         # Order-agnostic unless query uses ORDER BY (then order matters).
         if "order by" not in sql.lower():
@@ -310,6 +329,7 @@ def executable_match(
     try:
         literals = literals_by_column(gold) if seed_literals else None
         _populate_sqlite(conn, schema, n_rows=n_rows, literals=literals)
+        conn.set_authorizer(_read_only)
         g_ok, g_rows = _run(conn, gold)
         p_ok, p_rows = _run(conn, pred)
         match = g_ok and p_ok and g_rows == p_rows
@@ -350,6 +370,7 @@ def aggregate(
             "n": 0,
             "exec_acc": 0.0,
             "exec_acc_seeded": 0.0,
+            "exec_acc_nocase": 0.0,
             "exact_match": 0.0,
             "exact_match_loose": 0.0,
             "bleu": 0.0,
@@ -360,6 +381,7 @@ def aggregate(
 
     exec_hits = 0
     seeded_hits = 0
+    nocase_hits = 0
     em_hits = 0
     loose_hits = 0
     gold_scoreable = 0
@@ -373,6 +395,9 @@ def aggregate(
             gold_scoreable += 1
             exec_hits += res.match
             seeded_hits += seeded.match
+            nocase_hits += executable_match(
+                schema.lower(), g.lower(), p.lower(), seed_literals=True
+            ).match
             gold_nonempty += res.gold_nonempty
             gold_nonempty_seeded += seeded.gold_nonempty
         em_hits += normalized_exact_match(g, p)
@@ -386,6 +411,7 @@ def aggregate(
         "n": n,
         "exec_acc": round(100 * exec_hits / denom, 2),
         "exec_acc_seeded": round(100 * seeded_hits / denom, 2),
+        "exec_acc_nocase": round(100 * nocase_hits / denom, 2),
         "exact_match": round(100 * em_hits / n, 2),
         "exact_match_loose": round(100 * loose_hits / n, 2),
         "bleu": round(bleu, 2),
@@ -406,10 +432,13 @@ _THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
 def clean_sql_output(text: str) -> str:
     """Best-effort extraction of the SQL query from a free-form model response.
 
-    Handles three failure modes we've seen in practice:
+    Handles four failure modes we've seen in practice:
     - Models wrap output in ```sql ... ``` despite the system prompt.
     - Qwen3 sometimes emits a <think>...</think> block even with thinking
       disabled (rare, but cheap to strip).
+    - The base model closes that block a second time and repeats the query
+      ("SELECT ... </think> SELECT ..."). What follows the last tag is the
+      answer; a tag left in place turns a valid query into a syntax error.
     - Models append a trailing explanation after the query.
 
     The strategy: strip <think>, then prefer fenced content if present, then
@@ -419,6 +448,9 @@ def clean_sql_output(text: str) -> str:
     if not text:
         return ""
     text = _THINK_RE.sub("", text).strip()
+    before, tag, after = text.rpartition("</think>")
+    if tag:
+        text = after.strip() or before.replace("</think>", "").strip()
 
     fence = _FENCE_RE.search(text)
     if fence:

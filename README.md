@@ -6,7 +6,7 @@ and vLLM + FastAPI serving.
 
 On a held-out 200-example split (execution accuracy is computed over the 198 whose
 reference SQL executes) the fine-tune lifts **executable accuracy from
-67.7% to 87.4%** (42.4% to 68.7% on the stricter literal-seeded variant) and
+79.8% to 87.4%** (49.5% to 68.7% on the stricter literal-seeded variant) and
 **exact match from 3% to 52%** over the base model, and the 4-bit copy keeps
 that quality at **half the disk footprint**.
 
@@ -27,9 +27,15 @@ BLEU are over all 200.
 
 | Model | Executable acc. | Exec. acc. (seeded) | Exact match | Exact match (loose) | BLEU | Latency (ms/ex) |
 |---|---:|---:|---:|---:|---:|---:|
-| base (`Qwen3.5-2B`) | 67.7% | 42.4% | 3.0% | 40.0% | 59.4 | 990 |
+| base (`Qwen3.5-2B`) | 79.8% | 49.5% | 3.0% | 47.5% | 61.4 | 990 |
 | **fine-tuned** | **87.4%** | **68.7%** | **52.0%** | **72.0%** | **86.3** | 761 |
 | fine-tuned NF4 4-bit | 87.9% | 68.2% | 52.5% | 74.0% | 86.0 | 1166 |
+
+An earlier version of this table gave the base model 67.7% and 42.4%. In 31 of the
+200 examples it closes the `<think>` block a second time and repeats its query,
+and the cleaning step left the `</think>` in the SQL, so valid queries counted as
+syntax errors. The tag is now stripped and the saved generations were scored
+again (`scripts/rescore.py`); the fine-tuned rows did not change.
 
 The 4-bit NF4 copy trades **−54% disk** (3.6 GB → 1.67 GB) for half a point on
 the seeded executable accuracy and a third of a BLEU point; on 200 examples
@@ -45,17 +51,21 @@ Metrics, and what they do not measure:
 - **Executable accuracy (seeded)** — same, but the rows also contain the
   literals from the gold WHERE clause, so 86.4% of the gold queries return rows
   and the prediction has to filter the same way. This is the number to quote.
-  Part of the gap to the plain metric is the fine-tune lower-casing literals
-  (`"nintendo"`), which the corpus does not.
+  The corpus is not consistent about literal case: its `table_name_N` rows (130 of
+  the 200) write them in lower case, the rest keep the original case. The fine-tune
+  learned to lower-case, which matches the first group and misses the second.
+  With case ignored on both sides (`exec_acc_nocase` in `eval.json`) the base
+  scores 67.2% and the fine-tune 84.9%.
 - **Exact match** — `sqlglot`-normalized string equality, strict: it keeps quote
   style and case, and the base model writes `'Nintendo'` where the corpus writes
   `"Nintendo"`. **Loose** folds quote style, case and whitespace away; the base
-  model's 3% → 40% shows how much of the strict gain is quoting style.
+  model's 3% → 47.5% shows how much of the strict gain is quoting style.
 - **BLEU** — `sacrebleu` over the SQL text (surface similarity).
 - **Latency** — mean wall-clock per example with `transformers.generate` on an
   RTX 4070 Ti SUPER, `max_new_tokens=256`. Every fine-tuned generation stops on
   `<|im_end|>` (stop rate 100%, base 99.5%), so the column measures the model,
-  not the token budget. The first published checkpoint did not stop — see
+  not the token budget. The fine-tune is quicker because it writes fewer tokens
+  (24.6 against 32.6 on average), not because each token is cheaper. The first published checkpoint did not stop — see
   [Stop tokens](#stop-tokens).
 
 Every number above is committed, not just quoted:
@@ -93,8 +103,8 @@ measurable quality. Both adapters are merged to bf16 and scored on the same
 | LoRA (bf16 base) | 87.4% | 68.7% | 52.0% | 72.0% | 86.3 |
 | QLoRA (4-bit base) | 88.4% | 71.2% | 54.0% | 72.5% | 87.0 |
 
-The gap is within noise on 200 examples; the takeaway is that QLoRA reaches the
-same accuracy at a fraction of the training VRAM. Inference speed is identical —
+The gap is within noise on 200 examples (training VRAM was not recorded, and the
+QLoRA config also changes the optimizer and the gradient clipping). Inference speed is identical —
 both merge to a bf16 model, so the 4-bit only ever lives in the training step
 (761 vs 758 ms/example, both stopping on every query).
 
