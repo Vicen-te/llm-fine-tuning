@@ -29,7 +29,7 @@ services:
     # stock image serves the text-only checkpoint as is. Releases up to 0.26.0
     # needed a patched image; see "The vLLM patch" in docs/serving.md.
     command: >
-      --model ${MODEL_ID:-YOUR_HF_USERNAME/qwen3.5-2b-sql}
+      --model ${MODEL_ID:-Vicen-te/qwen3.5-2b-sql}
       --served-model-name sql-ft
       --max-model-len 4096
       --gpu-memory-utilization 0.85

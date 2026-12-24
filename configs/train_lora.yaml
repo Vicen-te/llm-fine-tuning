@@ -21,9 +21,9 @@ lora:
   r: 16
   alpha: 32
   dropout: 0.05
-  # Qwen3.5-2B is MoE: the MLP *_proj live inside the experts, so an explicit
-  # q/k/v/o/gate/up/down list would not resolve. all-linear lets peft discover
-  # every linear layer itself.
+  # Qwen3.5-2B is dense but mixes linear-attention and full-attention layers, so
+  # an explicit q/k/v/o list would miss some projections. all-linear lets peft
+  # discover every linear layer itself.
   target_modules: all-linear
   bias: none
   task_type: CAUSAL_LM

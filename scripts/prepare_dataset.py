@@ -7,11 +7,7 @@ Each row of the source dataset has three fields:
     - context  : a single `CREATE TABLE ...` statement (the schema)
     - answer   : the gold SQL
 
-We sample 300 rows for training and a disjoint 50 rows for evaluation. The eval
-set is kept small on purpose: it's the "custom benchmark of ~50 examples"
-referenced in the project plan, and the SQL exec-accuracy metric is the only
-one that genuinely matters here — having 50 hand-runnable examples is more
-useful than 5000 noisy ones.
+We sample 300 rows for training and a disjoint 200 rows for evaluation.
 
 Output:
     data/processed/train.jsonl
@@ -49,7 +45,7 @@ def parse_args() -> argparse.Namespace:
     )
     p.add_argument("--out-dir", default="data/processed")
     p.add_argument("--n-train", type=int, default=300)
-    p.add_argument("--n-eval", type=int, default=50)
+    p.add_argument("--n-eval", type=int, default=200)
     p.add_argument("--seed", type=int, default=42)
     p.add_argument(
         "--max-schema-chars",

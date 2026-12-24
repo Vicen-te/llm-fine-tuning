@@ -6,7 +6,7 @@ The on-disk format is plain JSONL with three string fields per row:
 `build_sft_dataset` turns those rows into a HuggingFace `Dataset` whose `text`
 column is the fully-formatted chat string (system + user + assistant), ready for
 TRL's `SFTTrainer` in plain-text mode. We don't pre-tokenize here — SFTTrainer
-handles that and packs sequences.
+handles that. The loss covers the whole text, prompt included.
 """
 
 from __future__ import annotations

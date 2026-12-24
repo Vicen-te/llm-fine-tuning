@@ -1,5 +1,5 @@
 # QLoRA SFT config — base model loaded in 4-bit NF4 via bitsandbytes,
-# LoRA adapters trained in fp16. Fits comfortably in 6–8 GB VRAM.
+# LoRA adapters trained in bf16. Fits comfortably in 6–8 GB VRAM.
 # Pass to scripts/train.py with: --config configs/train_qlora.yaml
 
 model:
@@ -22,8 +22,8 @@ lora:
   r: 16
   alpha: 32
   dropout: 0.05
-  # Qwen3.5-2B is MoE: target all linear layers (peft discovers them) rather
-  # than an explicit q/k/v/o/gate/up/down list. See configs/train_lora.yaml.
+  # Target all linear layers (peft discovers them) rather than an explicit
+  # q/k/v/o/gate/up/down list. See configs/train_lora.yaml.
   target_modules: all-linear
   bias: none
   task_type: CAUSAL_LM

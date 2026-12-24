@@ -6,7 +6,8 @@ domain-aware layer in front of it:
 
 - `GET  /healthz`    — proxied liveness check
 - `GET  /models`     — proxied model list (vLLM `/v1/models`)
-- `POST /v1/chat/completions` — straight passthrough so any OpenAI client works
+- `POST /v1/chat/completions` — passthrough for any OpenAI client (no streaming;
+                       stream from vLLM's own port)
 - `POST /sql`        — domain endpoint: takes {schema, question}, returns
                        {sql, raw, latency_ms}. Builds the chat prompt with
                        the same `build_messages` used at training time, so the
@@ -118,6 +119,11 @@ async def chat_completions(payload: dict[str, Any]) -> Any:
     Useful for integration with any OpenAI client library (point its base_url
     at this service and you're done).
     """
+    if payload.get("stream"):
+        raise HTTPException(
+            status_code=400,
+            detail="Streaming is not proxied here; call the vLLM server directly.",
+        )
     try:
         r = await app.state.client.post("/v1/chat/completions", json=payload)
     except httpx.HTTPError as e:
@@ -140,7 +146,7 @@ async def sql(req: SQLRequest) -> SQLResponse:
         "top_p": req.top_p,
         # Greedy at temperature=0; vLLM ignores top_p in that case.
         # We don't expose stream=true here on purpose — the /sql endpoint is
-        # a single-shot SQL string. Use /v1/chat/completions for streaming.
+        # a single-shot SQL string. To stream, call the vLLM server directly.
         "stream": False,
         # Disable Qwen3 thinking; the model was trained with enable_thinking=False
         # and we want raw SQL out.
@@ -172,8 +178,7 @@ if __name__ == "__main__":
     import uvicorn
 
     uvicorn.run(
-        "scripts.serve_vllm:app",
+        app,
         host=os.environ.get("HOST", "0.0.0.0"),
         port=int(os.environ.get("PORT", "8080")),
-        reload=False,
     )
